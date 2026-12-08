@@ -236,13 +236,24 @@ if(window.LUXIS_FACE){const faceG=new THREE.Group();arch.add(faceG);
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(p,3));const m=new THREE.PointsMaterial(Object.assign({size,map:dotTex,color:col,opacity:dotted?0.95:0.9},add));const o=new THREE.Points(g,m);const grp=new THREE.Group();grp.add(o);faceG.add(grp);return grp;};
   orbA=orbit(300,C.gold,0.042,false);orbA.rotation.z=-0.49;orbA.rotation.x=1.15;
   orbB=orbit(72,C.white,0.075,true);orbB.rotation.z=0.49;orbB.rotation.x=1.15;
-  /* cracks: short jagged lines of white light across the face, flashing when Aethyr speaks */
-  {const pts=[];let sd=7;const rnd=()=>{sd=(sd*9301+49297)%233280;return sd/233280;};
-    const front=[];for(let i=0;i<F.length;i+=5)if(F[i+2]>0.15&&F[i+3]>0.3)front.push(i);
-    for(let k=0;k<9;k++){let i=front.at(Math.floor(rnd()*front.length));let x=F[i],y=F[i+1],z=F[i+2]+0.02;const dx=(rnd()-0.5)*0.12,dy=(rnd()-0.5)*0.12;
-      for(let s2=0;s2<26;s2++){pts.push(x,y,z);x+=dx+(rnd()-0.5)*0.05;y+=dy+(rnd()-0.5)*0.05;}}
-    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(new Float32Array(pts),3));
-    crackMat=new THREE.PointsMaterial(Object.assign({size:0.03,map:dotTex,color:C.white,opacity:0},add));faceG.add(new THREE.Points(g,crackMat));}
+  /* cracks: jagged, branching lines of light that re-form chaotically while Aethyr speaks – the face breaking under pressure */
+  {const front=[];for(let i=0;i<F.length;i+=5)if(F[i+2]>0.05&&F[i+3]>0.2)front.push(i);
+    const MAXP=1400,pos=new Float32Array(MAXP*3),hot=new Float32Array(MAXP*3);
+    const gW=new THREE.BufferGeometry();gW.setAttribute('position',new THREE.BufferAttribute(pos,3));
+    const gH=new THREE.BufferGeometry();gH.setAttribute('position',new THREE.BufferAttribute(hot,3));
+    crackMat=new THREE.PointsMaterial(Object.assign({size:0.042,map:dotTex,color:C.white,opacity:0},add));
+    window.__crackHot=new THREE.PointsMaterial(Object.assign({size:0.075,map:dotTex,color:new THREE.Color('#FF8A3D'),opacity:0},add));
+    faceG.add(new THREE.Points(gW,crackMat));faceG.add(new THREE.Points(gH,window.__crackHot));
+    /* one crack: a jagged walk with sharp turns and side branches, hugging the face surface */
+    window.__regenCracks=intensity=>{let n=0;const put=(x,y,z)=>{if(n>=MAXP)return;pos[n*3]=x;pos[n*3+1]=y;pos[n*3+2]=z;hot[n*3]=x;hot[n*3+1]=y;hot[n*3+2]=z-0.005;n++;};
+      const walk=(x,y,z,ang,len,depth)=>{for(let s2=0;s2<len&&n<MAXP;s2++){if((x*x)/0.42+((y+0.12)*(y+0.12))/1.15>1)break;put(x,y,z);if(Math.random()<0.28)ang+=(Math.random()-0.5)*2.2;else ang+=(Math.random()-0.5)*0.45;
+          const st=0.022+Math.random()*0.03;x+=Math.cos(ang)*st;y+=Math.sin(ang)*st;z-=Math.abs(x)*0.004;
+          if(depth<2&&Math.random()<0.09)walk(x,y,z,ang+(Math.random()<0.5?1:-1)*(0.6+Math.random()*0.9),Math.floor(len*0.45),depth+1);}};
+      const count=Math.floor(4+intensity*10);
+      for(let k=0;k<count;k++){const i=front.at(Math.floor(Math.random()*front.length));walk(F[i],F[i+1],F[i+2]+0.025,Math.random()*Math.PI*2,Math.floor(14+Math.random()*30),0);}
+      for(let j=n;j<MAXP;j++){pos[j*3]=pos[j*3+1]=pos[j*3+2]=0;hot[j*3]=hot[j*3+1]=hot[j*3+2]=0;}
+      gW.setDrawRange(0,n);gH.setDrawRange(0,n);gW.attributes.position.needsUpdate=true;gH.attributes.position.needsUpdate=true;};
+    window.__regenCracks(0.3);}
   goldWall.visible=false;conLines.visible=false;tealDots.forEach(d=>{d.core.visible=false;d.halo.visible=false;});halo.visible=false;star.visible=false;core.visible=false;
   rings.forEach(o=>o.r.position.set(0,-0.5,0.9));}
 
@@ -348,7 +359,7 @@ function frame(){
   halo.scale.setScalar(io*(1.5+0.5*speakAmp+0.25*k.listen));
   ringT+=dt;if((k.speak>0.5&&ringT>0.7)||(intro>=1&&ringT>4.5)){ringT=0;echoRing();}
   rings.forEach(o=>{if(o.life<1){o.life=Math.min(1,o.life+dt*0.45);const sz=0.3+o.life*3.2;o.r.scale.set(sz,sz,1);o.r.material.opacity=(1-o.life)*0.55;}else o.r.material.opacity=0;});halo.material.opacity=(0.45+0.25*speakAmp+0.15*k.speak)*(1-0.5*k.uncertain);core.material.opacity=0.9-flick;
-  if(faceSets.length){const fa=io*(0.92+0.3*speakAmp+0.18*k.think*Math.max(0,Math.sin(t*2.2))+0.15*k.verify+0.12*k.listen+0.05*Math.sin(t*1.2)+0.15*g)*(1-0.3*k.uncertain);faceSets.forEach(m=>m.color.setScalar(fa));if(orbA){orbA.rotation.y=t*(0.25+0.9*k.think);orbB.rotation.y=-t*(0.32+0.9*k.think);orbA.children[0].material.opacity=io*(0.85+0.15*speakAmp);orbB.children[0].material.opacity=io*(0.9+0.1*k.verify);}if(crackMat){const flash=k.speak*(speakAmp>0.55?1:0)+0.6*k.verify*Math.max(0,Math.sin(t*7))-0.0;crackMat.opacity=io*Math.min(1,flash)*(0.6+0.4*Math.random());}}
+  if(faceSets.length){const fa=io*(0.92+0.3*speakAmp+0.18*k.think*Math.max(0,Math.sin(t*2.2))+0.15*k.verify+0.12*k.listen+0.05*Math.sin(t*1.2)+0.15*g)*(1-0.3*k.uncertain);faceSets.forEach(m=>m.color.setScalar(fa));if(orbA){orbA.rotation.y=t*(0.25+0.9*k.think);orbB.rotation.y=-t*(0.32+0.9*k.think);orbA.children[0].material.opacity=io*(0.85+0.15*speakAmp);orbB.children[0].material.opacity=io*(0.9+0.1*k.verify);}if(crackMat){window.__crT=(window.__crT||0)-dt;const press=Math.min(1,k.speak*(0.35+speakAmp)+0.55*k.verify+0.25*k.uncertain);if(press>0.15&&window.__crT<=0){window.__regenCracks(press);window.__crT=0.05+Math.random()*(0.22-0.15*press);}const strike=press>0.15&&Math.random()<0.35+0.5*press;crackMat.opacity=io*(strike?Math.min(1,0.55+press*0.7):press*0.15);window.__crackHot.opacity=io*(strike?0.35+0.45*press:0.05*press);if(faceSets.length&&press>0.4){const j=(Math.random()-0.5)*0.012*press;faceSets.forEach(m=>m.color.multiplyScalar(1+0.35*press*Math.random()));arch.position.x=j;arch.position.y+=(Math.random()-0.5)*0.01*press;}else{arch.position.x=0;}}}
   grid.userData.mat.opacity=0.05+0.08*k.verify+0.05*k.think-0.03*k.uncertain;
   if(composer){bloom.strength=0.85+k.speak*0.25+k.think*0.12-k.uncertain*0.2;composer.render();}else renderer.render(scene,camera);
   requestAnimationFrame(frame);
